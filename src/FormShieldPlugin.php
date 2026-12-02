@@ -33,6 +33,8 @@ class FormShieldPlugin implements Plugin
     /** @var array<string, string> */
     protected array $labels = [];
 
+    protected ?int $precisionDays = null;
+
     public static function make(): static
     {
         $plugin = app(static::class);
@@ -81,6 +83,27 @@ class FormShieldPlugin implements Plugin
         $this->labels[$key] = 'Submissions';
 
         return $this;
+    }
+
+    /**
+     * Show signal precision above each quarantine queue, measured over the
+     * last `$days` days of that queue's model.
+     */
+    public function precisionWidget(int $days = 30): static
+    {
+        if ($days < 1) {
+            throw new InvalidArgumentException('The precision window must be at least one day.');
+        }
+
+        $this->precisionDays = $days;
+
+        return $this;
+    }
+
+    /** The precision window in days, or null when the widget is off. */
+    public function getPrecisionDays(): ?int
+    {
+        return $this->precisionDays;
     }
 
     /** @return array<string, class-string<Model>> */

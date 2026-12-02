@@ -32,7 +32,8 @@ final class AdminPanelProvider extends PanelProvider
             ->plugin(
                 FormShieldPlugin::make()
                     ->models([Inquiry::class])
-                    ->withSubmissionLog(),
+                    ->withSubmissionLog()
+                    ->precisionWidget(days: 30),
             );
     }
 }

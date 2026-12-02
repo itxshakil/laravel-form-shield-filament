@@ -15,3 +15,4 @@ providers:
   - Filament\Widgets\WidgetsServiceProvider
   - Filament\FilamentServiceProvider
   - Itxshakil\FormShield\FormShieldServiceProvider
+  - Itxshakil\FormShieldFilament\FormShieldFilamentServiceProvider

@@ -66,6 +66,13 @@
             "@test"
         ]
     },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Itxshakil\\FormShieldFilament\\FormShieldFilamentServiceProvider"
+            ]
+        }
+    },
     "config": {
         "sort-packages": true
     },

@@ -26,6 +26,7 @@ use Itxshakil\FormShield\Enums\Action;
 use Itxshakil\FormShield\Finding;
 use Itxshakil\FormShield\FormShieldServiceProvider;
 use Itxshakil\FormShield\Verdict;
+use Itxshakil\FormShieldFilament\FormShieldFilamentServiceProvider;
 use Itxshakil\FormShieldFilament\Tests\Fixtures\AdminPanelProvider;
 use Itxshakil\FormShieldFilament\Tests\Fixtures\Inquiry;
 use Itxshakil\FormShieldFilament\Tests\Fixtures\User;
@@ -79,6 +80,7 @@ abstract class TestCase extends Orchestra
             TablesServiceProvider::class,
             WidgetsServiceProvider::class,
             FormShieldServiceProvider::class,
+            FormShieldFilamentServiceProvider::class,
             AdminPanelProvider::class,
         ];
     }
