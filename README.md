@@ -79,6 +79,41 @@ Bulk actions review the selected rows one at a time, so each goes through the co
 There is no create or edit page.
 The queue is for deciding, not for changing what was submitted.
 
+## Signal precision
+
+Add `precisionWidget()` to show, above each queue, how precise every signal has been on that queue's model:
+
+```php
+FormShieldPlugin::make()
+    ->models([Inquiry::class])
+    ->precisionWidget(days: 30);
+```
+
+Precision is measured against the rows a person reviewed, with `Itxshakil\FormShield\Reporting\Precision`.
+Rows the detector flagged and nobody checked are left out, because scoring against them only confirms what the detector already believes.
+
+The widget has two parts.
+
+- A stats header with the window's totals: submissions, quarantined, reviewed, false positives and missed spam.
+- A table with one row per signal: mode (enforce or report), weight, how often it fired, how many of those rows were reviewed, how many were reviewed as ham, and the precision.
+  The precision shows "-" until at least one row the signal fired on has been reviewed.
+
+Enforced signals come first.
+Signals in report mode and the `would_*` findings of report-only rules follow in their own "Report-only" group, since they never decided anything.
+A policy select narrows both parts to one policy.
+
+The widget sits on the queue page rather than the dashboard.
+It is measured for one model, and the queue page is where that model is already known.
+It is also where the labels that feed it are made, so a reviewer sees the effect of their decisions next to the rows they decide on.
+
+To place it somewhere else, such as a dashboard, use the widget directly:
+
+```php
+use Itxshakil\FormShieldFilament\Widgets\PrecisionWidget;
+
+PrecisionWidget::make(['model' => Inquiry::class, 'days' => 30]);
+```
+
 ## Screenshots
 
 ## Testing
