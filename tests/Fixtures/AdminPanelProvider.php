@@ -31,7 +31,7 @@ final class AdminPanelProvider extends PanelProvider
             ->authMiddleware([Authenticate::class])
             ->plugin(
                 FormShieldPlugin::make()
-                    ->models([Inquiry::class])
+                    ->models([Inquiry::class, 'legacy' => LegacyInquiry::class])
                     ->withSubmissionLog()
                     ->precisionWidget(days: 30),
             );

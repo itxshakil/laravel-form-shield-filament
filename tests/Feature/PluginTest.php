@@ -12,6 +12,7 @@ use Itxshakil\FormShieldFilament\Resources\Quarantine\QuarantineConfiguration;
 use Itxshakil\FormShieldFilament\Resources\Quarantine\QuarantineResource;
 use Itxshakil\FormShieldFilament\Tests\Fixtures\Inquiry;
 use Itxshakil\FormShieldFilament\Tests\Fixtures\Lead;
+use Itxshakil\FormShieldFilament\Tests\Fixtures\LegacyInquiry;
 use Itxshakil\FormShieldFilament\Tests\TestCase;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -30,7 +31,7 @@ final class PluginTest extends TestCase
             $models[$configuration->getKey()] = $configuration->getModel();
         }
 
-        self::assertSame(['inquiries' => Inquiry::class, 'submissions' => ShieldSubmission::class], $models);
+        self::assertSame(['inquiries' => Inquiry::class, 'legacy' => LegacyInquiry::class, 'submissions' => ShieldSubmission::class], $models);
     }
 
     #[Test]
@@ -63,6 +64,14 @@ final class PluginTest extends TestCase
         $plugin = FormShieldPlugin::make()->models(['contact' => Inquiry::class]);
 
         self::assertSame(['contact' => Inquiry::class], $plugin->getModels());
+    }
+
+    #[Test]
+    public function it_accepts_a_model_that_only_uses_the_trait(): void
+    {
+        $plugin = FormShieldPlugin::make()->models([LegacyInquiry::class]);
+
+        self::assertSame(['legacy-inquiries' => LegacyInquiry::class], $plugin->getModels());
     }
 
     #[Test]

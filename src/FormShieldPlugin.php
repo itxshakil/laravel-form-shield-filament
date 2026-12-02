@@ -9,9 +9,9 @@ use Filament\Panel;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
-use Itxshakil\FormShield\Concerns\HasSpamVerdict;
 use Itxshakil\FormShield\Models\ShieldSubmission;
 use Itxshakil\FormShieldFilament\Resources\Quarantine\QuarantineResource;
+use Itxshakil\FormShieldFilament\Support\SpamModel;
 use LogicException;
 
 /**
@@ -63,7 +63,8 @@ class FormShieldPlugin implements Plugin
     }
 
     /**
-     * The models to review. Each one must use `HasSpamVerdict`.
+     * The models to review. Each one implements `ReviewsSpam`, or at least
+     * uses the `HasSpamVerdict` trait.
      *
      * @param  array<int|string, class-string<Model>>  $models  A list, or queue keys => models.
      */
@@ -128,9 +129,7 @@ class FormShieldPlugin implements Plugin
     /** @param class-string<Model> $model */
     protected function add(string $key, string $model): void
     {
-        if (! is_subclass_of($model, Model::class) || ! in_array(HasSpamVerdict::class, class_uses_recursive($model), true)) {
-            throw new InvalidArgumentException("[{$model}] can't have a quarantine queue: it must be an Eloquent model that uses ".HasSpamVerdict::class.'.');
-        }
+        SpamModel::assert($model, 'have a quarantine queue');
 
         if (isset($this->models[$key])) {
             throw new InvalidArgumentException("Two quarantine queues share the key [{$key}]: pass the models as key => model to tell them apart.");
