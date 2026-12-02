@@ -1,0 +1,8 @@
+/vendor
+/build
+/.phpunit.cache
+/.superpowers/
+composer.lock
+.phpunit.result.cache
+.DS_Store
+.idea

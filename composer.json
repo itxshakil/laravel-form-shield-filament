@@ -1,0 +1,74 @@
+{
+    "name": "itxshakil/laravel-form-shield-filament",
+    "description": "A Filament panel plugin for Form Shield: review quarantined form submissions and release or confirm them in one click.",
+    "keywords": [
+        "laravel",
+        "filament",
+        "filament-plugin",
+        "spam",
+        "anti-spam",
+        "quarantine",
+        "forms"
+    ],
+    "homepage": "https://github.com/itxshakil/laravel-form-shield-filament",
+    "license": "MIT",
+    "type": "library",
+    "authors": [
+        {
+            "name": "Shakil Alam",
+            "email": "itxshakil@gmail.com",
+            "role": "Developer",
+            "homepage": "https://github.com/itxshakil"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/itxshakil/laravel-form-shield-filament/issues",
+        "source": "https://github.com/itxshakil/laravel-form-shield-filament"
+    },
+    "require": {
+        "php": "^8.3",
+        "filament/filament": "^5.0",
+        "itxshakil/laravel-form-shield": "^2.0"
+    },
+    "require-dev": {
+        "larastan/larastan": "^3.0",
+        "laravel/pint": "^1.18",
+        "orchestra/testbench": "^10.0|^11.0",
+        "phpunit/phpunit": "^11.5|^12.0"
+    },
+    "repositories": {
+        "form-shield-core": {
+            "type": "path",
+            "url": "../laravel-form-shield-2x",
+            "options": {
+                "symlink": true
+            }
+        }
+    },
+    "autoload": {
+        "psr-4": {
+            "Itxshakil\\FormShieldFilament\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Itxshakil\\FormShieldFilament\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit",
+        "analyse": "phpstan analyse --memory-limit=1G",
+        "format": "pint",
+        "lint": "pint --test",
+        "qa": [
+            "@lint",
+            "@analyse",
+            "@test"
+        ]
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true
+}
