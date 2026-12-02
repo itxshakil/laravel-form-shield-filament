@@ -15,12 +15,11 @@ use Filament\Tables\Table;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Filament\Widgets\TableWidget;
 use Illuminate\Database\Eloquent\Model;
-use InvalidArgumentException;
-use Itxshakil\FormShield\Concerns\HasSpamVerdict;
 use Itxshakil\FormShield\Enums\SignalMode;
-use Itxshakil\FormShield\Reporting\Precision;
-use Itxshakil\FormShield\Reporting\SignalPrecision;
+use Itxshakil\FormShieldFilament\Support\PrecisionCache;
+use Itxshakil\FormShieldFilament\Support\SpamModel;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 
 /**
  * How precise each signal has been on one model, measured against the rows a
@@ -31,12 +30,20 @@ use Livewire\Attributes\Locked;
  * decided anything, so their precision says whether they are safe to enforce.
  *
  *     PrecisionWidget::make(['model' => Inquiry::class, 'days' => 30])
+ *
+ * The measurement is cached for five minutes per model, policy and window,
+ * and cleared when the queue reviews a row.
+ *
+ * @phpstan-import-type Measurement from PrecisionCache
  */
 class PrecisionWidget extends TableWidget
 {
     public const ENFORCED = 'Enforced';
 
     public const REPORT_ONLY = 'Report-only';
+
+    /** Dispatched by the quarantine queue after a review, so the widget re-reads its (cleared) measurement. */
+    public const REVIEWED_EVENT = 'form-shield-reviewed';
 
     /** @var class-string<Model> */
     #[Locked]
@@ -49,18 +56,17 @@ class PrecisionWidget extends TableWidget
 
     protected int|string|array $columnSpan = 'full';
 
-    private ?Precision $measured = null;
+    /** @var array<string, mixed>|null */
+    private ?array $measured = null;
 
     public function mount(): void
     {
-        if (! is_subclass_of($this->model, Model::class) || ! in_array(HasSpamVerdict::class, class_uses_recursive($this->model), true)) {
-            throw new InvalidArgumentException("[{$this->model}] can't be measured: it must be an Eloquent model that uses ".HasSpamVerdict::class.'.');
-        }
+        SpamModel::assert($this->model, 'be measured');
     }
 
     public function content(Schema $schema): Schema
     {
-        $totals = $this->precision()->totals($this->policy());
+        $totals = $this->measurement()['totals'];
 
         return $schema->components([
             Section::make('Signal precision')
@@ -122,52 +128,47 @@ class PrecisionWidget extends TableWidget
                 SelectFilter::make('policy')
                     ->label('Policy')
                     ->placeholder('All policies')
-                    ->options(fn (): array => array_combine($this->precision()->policies(), $this->precision()->policies())),
+                    ->options(fn (): array => array_combine($this->measurement()['policies'], $this->measurement()['policies'])),
             ], layout: FiltersLayout::AboveContent)
             ->emptyStateHeading('Nothing to measure yet')
             ->emptyStateDescription("No submissions were stored in the last {$this->days} days.");
     }
 
+    /** Re-render after the queue reviews a row; the review already cleared the cached measurement. */
+    #[On(self::REVIEWED_EVENT)]
+    public function refreshPrecision(): void
+    {
+        $this->measured = null;
+        $this->flushCachedTableRecords();
+    }
+
     /**
      * Enforced signals, then report-mode signals and `would_*` findings, keyed
      * by where they came from so a name returned by both lists stays two rows.
+     * Whatever `signals()` and `wouldHave()` return is shown: the mode, not
+     * the name, decides the group.
      *
      * @return array<string, array<string, mixed>>
      */
     protected function rows(): array
     {
-        $policy = $this->policy();
+        $measurement = $this->measurement();
         $enforced = [];
         $reportOnly = [];
 
-        foreach ($this->precision()->signals($policy) as $row) {
-            if ($row->mode === SignalMode::Enforce) {
-                $enforced['signal:'.$row->signal] = $this->row($row, self::ENFORCED);
+        foreach ($measurement['signals'] as $row) {
+            if ($row['mode'] === SignalMode::Enforce->value) {
+                $enforced['signal:'.$row['signal']] = ['section' => self::ENFORCED, ...$row];
             } else {
-                $reportOnly['signal:'.$row->signal] = $this->row($row, self::REPORT_ONLY);
+                $reportOnly['signal:'.$row['signal']] = ['section' => self::REPORT_ONLY, ...$row];
             }
         }
 
-        foreach ($this->precision()->wouldHave($policy) as $row) {
-            $reportOnly['would:'.$row->signal] = $this->row($row, self::REPORT_ONLY);
+        foreach ($measurement['would_have'] as $row) {
+            $reportOnly['would:'.$row['signal']] = ['section' => self::REPORT_ONLY, ...$row];
         }
 
         return [...$enforced, ...$reportOnly];
-    }
-
-    /** @return array<string, mixed> */
-    protected function row(SignalPrecision $row, string $section): array
-    {
-        return [
-            'section' => $section,
-            'signal' => $row->signal,
-            'mode' => $row->mode->value,
-            'weight' => $row->weight,
-            'fired' => $row->fired,
-            'reviewed' => $row->reviewed,
-            'reviewed_as_ham' => $row->reviewedAsHam(),
-            'precision' => $row->precision(),
-        ];
     }
 
     protected function policy(): ?string
@@ -178,8 +179,10 @@ class PrecisionWidget extends TableWidget
         return is_string($policy) && $policy !== '' ? $policy : null;
     }
 
-    protected function precision(): Precision
+    /** @return Measurement */
+    protected function measurement(): array
     {
-        return $this->measured ??= Precision::measure($this->model, $this->days);
+        /** @var Measurement */
+        return $this->measured ??= PrecisionCache::measure($this->model, $this->days, $this->policy());
     }
 }

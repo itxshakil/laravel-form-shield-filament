@@ -19,14 +19,17 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Itxshakil\FormShield\Enums\Action;
-use Itxshakil\FormShield\Finding;
 use Itxshakil\FormShield\Verdict;
 use Itxshakil\FormShieldFilament\Resources\Quarantine\Pages\ListQuarantine;
+use Itxshakil\FormShieldFilament\Support\PrecisionCache;
+use Itxshakil\FormShieldFilament\Support\SpamModel;
+use Itxshakil\FormShieldFilament\Widgets\PrecisionWidget;
+use Livewire\Component;
 use LogicException;
 use UnitEnum;
 
 /**
- * The review queue for one model that uses `HasSpamVerdict`.
+ * The review queue for one model that implements `ReviewsSpam`.
  *
  * The class is registered once per model through Filament's resource
  * configurations, so every queue shares this table and its actions, and
@@ -69,7 +72,7 @@ class QuarantineResource extends Resource
 
     public static function getNavigationBadge(): ?string
     {
-        $count = static::getEloquentQuery()->whereNull('reviewed_at')->count();
+        $count = static::scoped(static::getEloquentQuery(), 'unreviewed')->count();
 
         return $count > 0 ? (string) $count : null;
     }
@@ -87,9 +90,7 @@ class QuarantineResource extends Resource
      */
     public static function getEloquentQuery(): Builder
     {
-        $query = parent::getEloquentQuery();
-
-        return $query->where($query->qualifyColumn('is_spam'), true);
+        return static::scoped(parent::getEloquentQuery(), 'spam');
     }
 
     public static function canCreate(): bool
@@ -163,8 +164,8 @@ class QuarantineResource extends Resource
                     ->falseLabel('Waiting for review')
                     ->default(false)
                     ->queries(
-                        true: static fn (Builder $query): Builder => $query->whereNotNull('reviewed_at'),
-                        false: static fn (Builder $query): Builder => $query->whereNull('reviewed_at'),
+                        true: static fn (Builder $query): Builder => static::scoped($query, 'reviewed'),
+                        false: static fn (Builder $query): Builder => static::scoped($query, 'unreviewed'),
                     ),
             ])
             ->recordActions([
@@ -174,7 +175,7 @@ class QuarantineResource extends Resource
                     ->color('success')
                     ->requiresConfirmation()
                     ->modalDescription('Mark this submission as legitimate and run the actions held for it.')
-                    ->action(static fn (Model $record) => static::review($record, false)),
+                    ->action(static fn (Model $record, Component $livewire) => static::review([$record], false, $livewire)),
                 TableAction::make('markSpam')
                     ->label('Mark spam')
                     ->icon(Heroicon::OutlinedNoSymbol)
@@ -182,7 +183,7 @@ class QuarantineResource extends Resource
                     ->requiresConfirmation()
                     ->modalDescription('Confirm this submission is spam. Any actions held for it are discarded.')
                     ->hidden(static fn (Model $record): bool => $record->getAttribute('reviewed_at') !== null)
-                    ->action(static fn (Model $record) => static::review($record, true)),
+                    ->action(static fn (Model $record, Component $livewire) => static::review([$record], true, $livewire)),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
@@ -193,7 +194,7 @@ class QuarantineResource extends Resource
                         ->requiresConfirmation()
                         ->modalDescription('Mark the selected submissions as legitimate and run the actions held for them.')
                         ->deselectRecordsAfterCompletion()
-                        ->action(static fn (Collection $records) => $records->each(static fn (Model $record) => static::review($record, false))),
+                        ->action(static fn (Collection $records, Component $livewire) => static::review($records, false, $livewire)),
                     BulkAction::make('markSelectedAsSpam')
                         ->label('Mark selected as spam')
                         ->icon(Heroicon::OutlinedNoSymbol)
@@ -201,7 +202,7 @@ class QuarantineResource extends Resource
                         ->requiresConfirmation()
                         ->modalDescription('Confirm the selected submissions are spam. Any actions held for them are discarded.')
                         ->deselectRecordsAfterCompletion()
-                        ->action(static fn (Collection $records) => $records->each(static fn (Model $record) => static::review($record, true))),
+                        ->action(static fn (Collection $records, Component $livewire) => static::review($records, true, $livewire)),
                 ]),
             ]);
     }
@@ -214,53 +215,63 @@ class QuarantineResource extends Resource
     }
 
     /**
-     * The findings that flagged the row, as stored: the deciding hard reason
-     * and the soft signals. Report-only `would_*` findings are left out.
+     * The enforced findings that flagged the row, as stored: the deciding
+     * hard reason, then the soft signals. Report-mode findings are left out.
      *
      * @return list<string>
      */
     public static function reasons(Model $record): array
     {
-        $reasons = [];
-
-        foreach (Verdict::fromRecord($record)->findings as $finding) {
-            if ($finding->enforced() && ! in_array($finding->signal, Finding::WOULD_HAVE, true)) {
-                $reasons[] = $finding->signal;
-            }
-        }
-
-        return $reasons;
+        return Verdict::fromRecord($record)->reasons();
     }
 
     /**
      * Release (`markAsHam()`, which runs the held actions) or confirm
      * (`markAsSpam()`, which discards them), one row at a time so each goes
-     * through the core's locked review.
+     * through the core's locked review. Then the precision measurement of the
+     * model is stale: clear it, and tell the widget to re-read it.
+     *
+     * @param  iterable<Model>  $records
      */
-    protected static function review(Model $record, bool $isSpam): void
+    protected static function review(iterable $records, bool $isSpam, Component $livewire): void
     {
-        if (! method_exists($record, 'markAsHam') || ! method_exists($record, 'markAsSpam')) {
-            throw new LogicException($record::class.' does not use HasSpamVerdict.');
-        }
-
         $reviewer = auth()->user();
         $reviewer = $reviewer instanceof Authenticatable ? $reviewer : null;
 
-        $isSpam ? $record->markAsSpam($reviewer) : $record->markAsHam($reviewer);
+        foreach ($records as $record) {
+            SpamModel::review($record, $isSpam, $reviewer);
+        }
+
+        PrecisionCache::flush(static::getModel());
+        $livewire->dispatch(PrecisionWidget::REVIEWED_EVENT);
     }
 
     /**
      * @param  Builder<Model>  $query
      * @return Builder<Model>
      */
-    protected static function whereActor(Builder $query, mixed $kind): Builder
+    protected static function whereActor(Builder $query, mixed $type): Builder
     {
-        return match ($kind) {
-            'human' => $query->where('spam_actor', 'human'),
-            'agent' => $query->where('spam_actor', 'like', 'agent:%'),
-            'unknown' => $query->where(static fn (Builder $query) => $query->whereNull('spam_actor')->orWhere('spam_actor', 'unknown')),
-            default => $query,
-        };
+        return in_array($type, ['human', 'agent', 'unknown'], true)
+            ? static::scoped($query, 'actorType', $type)
+            : $query;
+    }
+
+    /**
+     * Apply one of the core's scopes (`spam`, `reviewed`, `unreviewed`,
+     * `actorType`) by name. The resource only knows `Builder<Model>`, on
+     * which static analysis can't see a model's scopes, so they go through
+     * `Builder::scopes()`. A scope adds its wheres to the builder it is
+     * given, so the same builder is returned.
+     *
+     * @param  Builder<Model>  $query
+     * @return Builder<Model>
+     */
+    protected static function scoped(Builder $query, string $scope, mixed ...$parameters): Builder
+    {
+        $query->scopes([$scope => $parameters]);
+
+        return $query;
     }
 
     /** @return array<string, string> */

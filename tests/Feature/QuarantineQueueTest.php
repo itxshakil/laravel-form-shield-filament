@@ -12,8 +12,11 @@ use Itxshakil\FormShield\Actor;
 use Itxshakil\FormShield\Enums\Action;
 use Itxshakil\FormShield\Enums\SpamSource;
 use Itxshakil\FormShield\Events\SubmissionReleased;
+use Itxshakil\FormShield\Finding;
 use Itxshakil\FormShieldFilament\Resources\Quarantine\Pages\ListQuarantine;
+use Itxshakil\FormShieldFilament\Tests\Fixtures\LegacyInquiry;
 use Itxshakil\FormShieldFilament\Tests\TestCase;
+use Itxshakil\FormShieldFilament\Widgets\PrecisionWidget;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\Test;
@@ -91,6 +94,39 @@ final class QuarantineQueueTest extends TestCase
     }
 
     #[Test]
+    public function release_works_for_a_model_that_only_uses_the_trait(): void
+    {
+        Filament::setCurrentResourceConfigurationKey('legacy');
+
+        $record = LegacyInquiry::createWithVerdict([], $this->verdict()->unlessSpam(static function (): void {
+            self::$ran[] = 'legacy';
+        }));
+
+        $this->queue()
+            ->assertCanSeeTableRecords([$record])
+            ->callAction(TestAction::make('release')->table($record))
+            ->assertDispatched(PrecisionWidget::REVIEWED_EVENT);
+
+        self::assertSame(['legacy'], self::$ran);
+        self::assertFalse($record->refresh()->is_spam);
+    }
+
+    #[Test]
+    public function reasons_leave_out_report_mode_findings(): void
+    {
+        $record = $this->inquiry(findings: [
+            new Finding('no_js', 2),
+            new Finding('gibberish', 2, mode: Finding::REPORT),
+            new Finding('too_fast', 3),
+        ]);
+
+        self::assertArrayHasKey('would_gibberish', $record->spam_signals ?? []);
+
+        $this->queue()
+            ->assertTableColumnStateSet('reasons', ['no_js', 'too_fast'], $record);
+    }
+
+    #[Test]
     public function bulk_release_runs_held_actions(): void
     {
         Event::fake([SubmissionReleased::class]);
@@ -109,7 +145,8 @@ final class QuarantineQueueTest extends TestCase
             ->selectTableRecords([$first, $second])
             ->callAction(TestAction::make('releaseSelected')->table()->bulk())
             ->assertCanNotSeeTableRecords([$first, $second])
-            ->assertCanSeeTableRecords([$untouched]);
+            ->assertCanSeeTableRecords([$untouched])
+            ->assertDispatched(PrecisionWidget::REVIEWED_EVENT);
 
         self::assertEqualsCanonicalizing(['first', 'second'], self::$ran);
         self::assertNull($first->refresh()->spam_held);
@@ -128,7 +165,8 @@ final class QuarantineQueueTest extends TestCase
 
         $this->queue()
             ->callAction(TestAction::make('markSpam')->table($record))
-            ->assertCanNotSeeTableRecords([$record]);
+            ->assertCanNotSeeTableRecords([$record])
+            ->assertDispatched(PrecisionWidget::REVIEWED_EVENT);
 
         $record->refresh();
         self::assertTrue($record->is_spam);

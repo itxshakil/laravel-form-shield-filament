@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace Itxshakil\FormShieldFilament\Tests\Feature;
 
+use Filament\Actions\Testing\TestAction;
+use Filament\Facades\Filament;
+use Illuminate\Support\Carbon;
 use Itxshakil\FormShield\Actor;
 use Itxshakil\FormShield\Enums\Action;
 use Itxshakil\FormShield\Finding;
 use Itxshakil\FormShield\Verdict;
 use Itxshakil\FormShieldFilament\FormShieldPlugin;
+use Itxshakil\FormShieldFilament\Resources\Quarantine\Pages\ListQuarantine;
 use Itxshakil\FormShieldFilament\Tests\Fixtures\Inquiry;
 use Itxshakil\FormShieldFilament\Tests\TestCase;
 use Itxshakil\FormShieldFilament\Widgets\PrecisionWidget;
@@ -86,6 +90,62 @@ final class PrecisionWidgetTest extends TestCase
             ->assertTableColumnStateSet('mode', 'report', 'would:would_ban')
             ->assertTableColumnFormattedStateSet('precision', '0%', 'would:would_ban')
             ->assertSeeInOrder(['Enforced', 'no_js', 'too_fast', 'Report-only', 'gibberish', 'would_ban']);
+    }
+
+    #[Test]
+    public function report_mode_signals_stored_as_would_keys_are_report_only(): void
+    {
+        config()->set('form-shield.signals.gibberish.mode', 'report');
+
+        $spam = $this->row([new Finding('no_js', 2), new Finding('gibberish', 2, mode: Finding::REPORT), new Finding('too_fast', 3)]);
+        $spam->markAsSpam($this->admin);
+
+        self::assertSame(['no_js' => 2, 'too_fast' => 3, 'would_gibberish' => 2], $spam->refresh()->spam_signals);
+
+        $this->widget()
+            ->assertCanSeeTableRecords(['signal:no_js', 'signal:gibberish'])
+            ->assertTableColumnStateSet('mode', 'report', 'signal:gibberish')
+            ->assertTableColumnStateSet('reviewed', 1, 'signal:gibberish')
+            ->assertTableColumnFormattedStateSet('precision', '100%', 'signal:gibberish')
+            ->assertSeeInOrder(['Enforced', 'no_js', 'Report-only', 'gibberish']);
+    }
+
+    #[Test]
+    public function the_measurement_is_cached_until_a_review_runs(): void
+    {
+        $first = $this->row([new Finding('no_js', 2), new Finding('too_fast', 3)]);
+
+        $this->widget()->assertTableColumnStateSet('reviewed', 0, 'signal:no_js');
+
+        // Reviewed outside the panel: the cached measurement still holds.
+        $first->markAsSpam($this->admin);
+        $this->widget()->assertTableColumnStateSet('reviewed', 0, 'signal:no_js');
+
+        // A review from the queue clears it.
+        $second = $this->row([new Finding('no_js', 2), new Finding('too_fast', 3)]);
+        Filament::setCurrentResourceConfigurationKey('inquiries');
+        Livewire::test(ListQuarantine::class)->callAction(TestAction::make('markSpam')->table($second));
+
+        $this->widget()->assertTableColumnStateSet('reviewed', 2, 'signal:no_js');
+
+        // And it expires after five minutes on its own.
+        $this->row([new Finding('no_js', 2), new Finding('too_fast', 3)])->markAsHam($this->admin);
+        $this->widget()->assertTableColumnStateSet('reviewed', 2, 'signal:no_js');
+        Carbon::setTestNow(Carbon::now()->addMinutes(6));
+        $this->widget()->assertTableColumnStateSet('reviewed', 3, 'signal:no_js');
+    }
+
+    #[Test]
+    public function the_widget_refreshes_when_the_queue_reviews_a_row(): void
+    {
+        $record = $this->row([new Finding('no_js', 2), new Finding('too_fast', 3)]);
+        $widget = $this->widget()->assertTableColumnStateSet('reviewed', 0, 'signal:no_js');
+
+        Filament::setCurrentResourceConfigurationKey('inquiries');
+        Livewire::test(ListQuarantine::class)->callAction(TestAction::make('release')->table($record));
+
+        $widget->dispatch(PrecisionWidget::REVIEWED_EVENT);
+        $widget->assertTableColumnStateSet('reviewed', 1, 'signal:no_js');
     }
 
     #[Test]
