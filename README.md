@@ -30,6 +30,19 @@ public function panel(Panel $panel): Panel
 ```
 
 Each model must use the `HasSpamVerdict` trait and have the spam columns.
+Declare the `ReviewsSpam` interface beside the trait, so the plugin can type against it:
+
+```php
+use Itxshakil\FormShield\Concerns\HasSpamVerdict;
+use Itxshakil\FormShield\Contracts\ReviewsSpam;
+
+class Inquiry extends Model implements ReviewsSpam
+{
+    use HasSpamVerdict;
+}
+```
+
+A model that only uses the trait is still accepted, since the trait implements every method of the interface.
 See [storing and reviewing](https://github.com/itxshakil/laravel-form-shield/blob/main/docs/storing-and-reviewing.md) in the core docs to add them.
 
 To review the built-in submission log (`form_shield_submissions`) as well, add `withSubmissionLog()`:
@@ -101,6 +114,11 @@ The widget has two parts.
 Enforced signals come first.
 Signals in report mode and the `would_*` findings of report-only rules follow in their own "Report-only" group, since they never decided anything.
 A policy select narrows both parts to one policy.
+The rows are shown as `signals()` and `wouldHave()` return them, and the mode decides the group, so a report-mode signal stored as `would_<signal>` is listed under its own name as report-only.
+
+Measuring reads every row in the window, so the result is cached for five minutes per model, policy and window.
+Releasing or marking a row from the queue clears the cache for that model, and the widget re-reads it right away.
+A review made outside the panel shows up within five minutes.
 
 The widget sits on the queue page rather than the dashboard.
 It is measured for one model, and the queue page is where that model is already known.
