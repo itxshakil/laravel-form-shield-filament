@@ -64,6 +64,11 @@ jobs:
                 # The floors the core allows; Composer's advisory blocking refuses every 12.x below 12.71.
                 laravel: ["^12.71", "^13.45"]
                 deps: [lowest, highest]
+                # Laravel 12 does not support PHP 8.6: its ArraySessionHandler lacks
+                # create_sid(), which PHP 8.6 deprecates, and the test session throws.
+                exclude:
+                    - php: "8.6"
+                      laravel: "^12.71"
         steps:
             - uses: actions/checkout@v7
             - uses: shivammathur/setup-php@v2
