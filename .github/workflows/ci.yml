@@ -10,10 +10,6 @@ concurrency:
     group: ci-${{ github.ref }}
     cancel-in-progress: true
 
-# composer.json points at a local checkout of the core package for development.
-# CI resolves the core from Packagist instead, so each installing job drops
-# that path repository first.
-
 jobs:
     lint:
         name: Lint (Pint)
@@ -26,7 +22,6 @@ jobs:
                   extensions: sodium
                   tools: composer
                   coverage: none
-            - run: composer config --unset repositories.form-shield-core
             - uses: ramsey/composer-install@v4
             - run: vendor/bin/pint --test
             - name: Lint GitHub Actions workflows
@@ -43,7 +38,6 @@ jobs:
                   extensions: sodium
                   tools: composer
                   coverage: none
-            - run: composer config --unset repositories.form-shield-core
             - uses: ramsey/composer-install@v4
             - run: php -d memory_limit=1G vendor/bin/phpstan analyse --no-progress
 
@@ -78,7 +72,6 @@ jobs:
                   extensions: dom, mbstring, intl, pdo_sqlite, sqlite3, sodium
                   tools: composer
                   coverage: none
-            - run: composer config --unset repositories.form-shield-core
             - name: Pin Laravel version
               run: composer require "laravel/framework:${{ matrix.laravel }}" --no-update --no-interaction
             - uses: ramsey/composer-install@v4

@@ -36,15 +36,6 @@
         "orchestra/testbench": "^10.0|^11.0",
         "phpunit/phpunit": "^11.5|^12.0"
     },
-    "repositories": {
-        "form-shield-core": {
-            "type": "path",
-            "url": "../laravel-form-shield-2x",
-            "options": {
-                "symlink": true
-            }
-        }
-    },
     "autoload": {
         "psr-4": {
             "Itxshakil\\FormShieldFilament\\": "src/"
@@ -76,6 +67,6 @@
     "config": {
         "sort-packages": true
     },
-    "minimum-stability": "dev",
+    "minimum-stability": "stable",
     "prefer-stable": true
 }

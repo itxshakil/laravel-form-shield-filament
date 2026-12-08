@@ -1,7 +1,6 @@
 # Releasing
 
 The plugin ships alongside the core's 2.0.0.
-Until then, `composer.json` resolves the core from a local checkout, so none of the steps below have been applied yet.
 
 ## Before v1.0.0
 
