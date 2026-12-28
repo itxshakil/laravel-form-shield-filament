@@ -89,6 +89,12 @@ The reviewed filter starts on "Waiting for review", and switching it shows the r
 Both are available per row and as bulk actions, and every one asks for confirmation first.
 Bulk actions review the selected rows one at a time, so each goes through the core's locked review and its held actions run exactly once.
 
+### Who can review
+
+If the model has a policy, `viewAny` opens the queue and `update` is needed to release a row or mark it as spam.
+Someone who may only view sees no row actions, and a bulk action skips the rows they may not update.
+A model without a policy can be reviewed by everyone who can open the panel, as anywhere in Filament.
+
 There is no create or edit page.
 The queue is for deciding, not for changing what was submitted.
 

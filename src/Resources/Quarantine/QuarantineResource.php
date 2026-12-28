@@ -40,6 +40,9 @@ use UnitEnum;
  * as spam records the reviewer's label and keeps it, behind the reviewed
  * filter.
  *
+ * Reviewing changes the row and can run its held actions, so every action
+ * needs the `update` ability of the model's policy, not only `viewAny`.
+ *
  * @extends resource<Model, QuarantineConfiguration>
  */
 class QuarantineResource extends Resource
@@ -170,6 +173,7 @@ class QuarantineResource extends Resource
             ])
             ->recordActions([
                 TableAction::make('release')
+                    ->authorize(static fn (Model $record): bool => static::canEdit($record))
                     ->label('Release')
                     ->icon(Heroicon::OutlinedCheckCircle)
                     ->color('success')
@@ -177,6 +181,7 @@ class QuarantineResource extends Resource
                     ->modalDescription('Mark this submission as legitimate and run the actions held for it.')
                     ->action(static fn (Model $record, Component $livewire) => static::review([$record], false, $livewire)),
                 TableAction::make('markSpam')
+                    ->authorize(static fn (Model $record): bool => static::canEdit($record))
                     ->label('Mark spam')
                     ->icon(Heroicon::OutlinedNoSymbol)
                     ->color('danger')
@@ -188,6 +193,7 @@ class QuarantineResource extends Resource
             ->toolbarActions([
                 BulkActionGroup::make([
                     BulkAction::make('releaseSelected')
+                        ->authorizeIndividualRecords(static fn (Model $record): bool => static::canEdit($record))
                         ->label('Release selected')
                         ->icon(Heroicon::OutlinedCheckCircle)
                         ->color('success')
@@ -196,6 +202,7 @@ class QuarantineResource extends Resource
                         ->deselectRecordsAfterCompletion()
                         ->action(static fn (Collection $records, Component $livewire) => static::review($records, false, $livewire)),
                     BulkAction::make('markSelectedAsSpam')
+                        ->authorizeIndividualRecords(static fn (Model $record): bool => static::canEdit($record))
                         ->label('Mark selected as spam')
                         ->icon(Heroicon::OutlinedNoSymbol)
                         ->color('danger')

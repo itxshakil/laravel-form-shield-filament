@@ -4,16 +4,20 @@ declare(strict_types=1);
 
 namespace Itxshakil\FormShieldFilament\Tests\Feature;
 
+use Closure;
 use Filament\Actions\Action as FilamentAction;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Gate;
 use Itxshakil\FormShield\Actor;
 use Itxshakil\FormShield\Enums\Action;
 use Itxshakil\FormShield\Enums\SpamSource;
 use Itxshakil\FormShield\Events\SubmissionReleased;
 use Itxshakil\FormShield\Finding;
 use Itxshakil\FormShieldFilament\Resources\Quarantine\Pages\ListQuarantine;
+use Itxshakil\FormShieldFilament\Tests\Fixtures\Inquiry;
+use Itxshakil\FormShieldFilament\Tests\Fixtures\InquiryPolicy;
 use Itxshakil\FormShieldFilament\Tests\Fixtures\LegacyInquiry;
 use Itxshakil\FormShieldFilament\Tests\TestCase;
 use Itxshakil\FormShieldFilament\Widgets\PrecisionWidget;
@@ -251,5 +255,71 @@ final class QuarantineQueueTest extends TestCase
             ->filterTable('policy', 'contact')
             ->assertCanSeeTableRecords([$quarantined])
             ->assertCanNotSeeTableRecords([$banned]);
+    }
+
+    #[Test]
+    public function a_user_who_may_only_view_cannot_review_a_row(): void
+    {
+        $record = $this->heldInquiry();
+        $this->allowReviewing(static fn (): bool => false);
+
+        $this->queue()
+            ->assertCanSeeTableRecords([$record])
+            ->assertActionHidden(TestAction::make('release')->table($record))
+            ->assertActionHidden(TestAction::make('markSpam')->table($record));
+
+        $this->assertNotReviewed($record);
+    }
+
+    #[Test]
+    public function a_bulk_action_skips_the_rows_the_user_may_not_update(): void
+    {
+        $allowed = $this->heldInquiry();
+        $denied = $this->heldInquiry();
+        $this->allowReviewing(static fn (Inquiry $inquiry): bool => $inquiry->is($allowed));
+
+        $this->queue()
+            ->selectTableRecords([$allowed, $denied])
+            ->callAction(TestAction::make('releaseSelected')->table()->bulk());
+
+        self::assertFalse($allowed->refresh()->is_spam);
+        self::assertSame(['held'], self::$ran);
+        $this->assertNotReviewed($denied);
+    }
+
+    #[Test]
+    public function marking_as_spam_in_bulk_skips_the_rows_the_user_may_not_update(): void
+    {
+        $denied = $this->heldInquiry();
+        $this->allowReviewing(static fn (): bool => false);
+
+        $this->queue()
+            ->selectTableRecords([$denied])
+            ->callAction(TestAction::make('markSelectedAsSpam')->table()->bulk());
+
+        $this->assertNotReviewed($denied);
+    }
+
+    /** @param Closure(Inquiry): bool $mayUpdate */
+    private function allowReviewing(Closure $mayUpdate): void
+    {
+        InquiryPolicy::$mayUpdate = $mayUpdate;
+        Gate::policy(Inquiry::class, InquiryPolicy::class);
+    }
+
+    private function heldInquiry(): Inquiry
+    {
+        return $this->inquiry(verdict: $this->verdict()->unlessSpam(static function (): void {
+            self::$ran[] = 'held';
+        }));
+    }
+
+    private function assertNotReviewed(Inquiry $record): void
+    {
+        $record->refresh();
+
+        self::assertTrue($record->is_spam);
+        self::assertNull($record->reviewed_at);
+        self::assertNotNull($record->spam_held);
     }
 }
